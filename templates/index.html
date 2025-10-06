@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Video Downloader</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>📹 Video Downloader</h1>
+        <p class="subtitle">Paste a video URL from YouTube, Twitter/X, TikTok, Instagram</p>
+
+        <div class="input-group">
+            <input
+                type="text"
+                id="urlInput"
+                placeholder="Paste video URL here..."
+                autocomplete="off"
+            />
+            <button id="getInfoBtn" onclick="getVideoInfo()">Get Info</button>
+        </div>
+
+        <div id="status"></div>
+
+        <div id="videoInfo" class="video-info" style="display: none;">
+            <div class="info-header">
+                <img id="thumbnail" src="" alt="Video thumbnail">
+                <div class="info-details">
+                    <h3 id="videoTitle"></h3>
+                    <p id="videoMeta"></p>
+                </div>
+            </div>
+
+            <div class="formats-section">
+                <h4>Select Quality:</h4>
+                <div id="formatsList"></div>
+            </div>
+
+            <button id="downloadBtn" onclick="downloadSelectedFormat()" class="download-button">
+                Download Selected Format
+            </button>
+        </div>
+    </div>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>
