@@ -1,5 +1,5 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional
+from typing import List, Optional, Dict
 
 class VideoRequest(BaseModel):
     """Generic video download request"""
@@ -18,11 +18,38 @@ class YouTubePlaylistRequest(BaseModel):
     max_videos: Optional[int] = Field(None, description="Maximum number of videos to download")
     format: Optional[str] = Field("best", description="Video format/quality")
 
+class QualityMetrics(BaseModel):
+    """Quality metrics for a video file"""
+    file_name: str
+    file_size_mb: float
+    file_size_bytes: int
+    duration_seconds: Optional[float] = None
+    resolution: str
+    width: Optional[int] = None
+    height: Optional[int] = None
+    video_codec: Optional[str] = None
+    video_codec_long: Optional[str] = None
+    pixel_format: Optional[str] = None
+    fps: Optional[float] = None
+    bitrate_mbps: Optional[float] = None
+    bitrate_kbps: Optional[float] = None
+    audio_codec: Optional[str] = None
+    audio_bitrate_kbps: Optional[float] = None
+    container_format: Optional[str] = None
+
+class QualityComparison(BaseModel):
+    """Comparison between source and output quality"""
+    has_degradation: bool
+    warnings: List[str]
+    changes: Dict
+
 class VideoResponse(BaseModel):
     """Response after successful download"""
     message: str
     files: List[str]
     download_path: str
+    quality_metrics: Optional[List[QualityMetrics]] = None
+    quality_comparison: Optional[QualityComparison] = None
 
 class VideoInfo(BaseModel):
     """Video metadata"""
