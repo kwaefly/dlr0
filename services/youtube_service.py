@@ -39,17 +39,28 @@ class YouTubeService(VideoDownloader):
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             info = ydl.extract_info(url, download=False)
             formats = []
+            seen_resolutions = {}
 
             for f in info.get('formats', []):
                 if f.get('ext') == 'mp4' and f.get('vcodec') != 'none':
-                    formats.append({
-                        'format_id': f.get('format_id'),
-                        'resolution': f"{f.get('width')}x{f.get('height')}" if f.get('height') else 'unknown',
-                        'height': f.get('height', 0),
-                        'fps': f.get('fps'),
-                        'filesize': f.get('filesize'),
-                    })
+                    height = f.get('height', 0)
+                    resolution = f"{f.get('width')}x{height}" if height else 'unknown'
 
+                    # Only keep the best format for each resolution (highest bitrate/filesize)
+                    if resolution not in seen_resolutions or \
+                       (f.get('filesize') or 0) > (seen_resolutions[resolution].get('filesize') or 0) or \
+                       (f.get('tbr') or 0) > (seen_resolutions[resolution].get('tbr') or 0):
+                        seen_resolutions[resolution] = {
+                            'format_id': f.get('format_id'),
+                            'resolution': resolution,
+                            'height': height,
+                            'ext': f.get('ext', 'mp4'),
+                            'fps': f.get('fps'),
+                            'filesize': f.get('filesize'),
+                            'tbr': f.get('tbr'),
+                        }
+
+            formats = list(seen_resolutions.values())
             return sorted(formats, key=lambda x: x['height'], reverse=True)
 
     def download_video(self, url: str, format: str = 'best', audio_only: bool = False) -> Tuple[List[str], str, Optional[Dict], Optional[Dict]]:
@@ -63,27 +74,13 @@ class YouTubeService(VideoDownloader):
         logger.info(f"Starting YouTube download: {url}")
         logger.info(f"Requested format: {format}, Audio only: {audio_only}")
 
-        # Get detailed source info using yt-dlp
-        source_quality = self._get_source_quality(url, format, audio_only)
-
         # Get video info first
         info = self.get_video_info(url)
         title = info['title']
         logger.info(f"Video title: {title}")
         logger.info(f"Duration: {info.get('duration')}s, Uploader: {info.get('uploader')}")
 
-        # Log source quality details
-        if source_quality and not audio_only:
-            logger.info(f"SOURCE QUALITY (what we're downloading):")
-            logger.info(f"  Resolution: {source_quality.get('resolution')}")
-            logger.info(f"  Video Codec: {source_quality.get('vcodec')}")
-            logger.info(f"  FPS: {source_quality.get('fps')}")
-            logger.info(f"  Video Bitrate: {source_quality.get('vbr'):.2f} Mbps" if source_quality.get('vbr') else "  Video Bitrate: Unknown")
-            logger.info(f"  Audio Codec: {source_quality.get('acodec')}")
-            logger.info(f"  Audio Bitrate: {source_quality.get('abr'):.2f} kbps" if source_quality.get('abr') else "  Audio Bitrate: Unknown")
-            logger.info(f"  Estimated Size: {source_quality.get('filesize_mb'):.2f} MB" if source_quality.get('filesize_mb') else "  Estimated Size: Unknown")
-
-        # Configure yt-dlp options
+        # Configure yt-dlp options with retry and timeout settings
         if audio_only:
             ydl_opts = {
                 'format': 'bestaudio/best',
@@ -93,6 +90,9 @@ class YouTubeService(VideoDownloader):
                     'preferredquality': '192',
                 }],
                 'quiet': True,
+                'retries': 10,
+                'fragment_retries': 10,
+                'socket_timeout': 30,
             }
             output_path = self.generate_filename(title, extension='mp3')
             logger.info(f"Downloading audio only (MP3)")
@@ -106,6 +106,9 @@ class YouTubeService(VideoDownloader):
                     'ffmpeg': ['-c', 'copy']
                 },
                 'merge_output_format': 'mp4',
+                'retries': 10,
+                'fragment_retries': 10,
+                'socket_timeout': 30,
             }
             output_path = self.generate_filename(title, extension='mp4')
             logger.info(f"Downloading video with format selector: {format_selector}")
@@ -114,8 +117,8 @@ class YouTubeService(VideoDownloader):
         ydl_opts['outtmpl'] = str(output_path)
         logger.info(f"Output path: {output_path}")
 
-        # Download the video
-        logger.info("Starting download...")
+        # Download the video with retry logic
+        logger.info("Starting download (with auto-retry on timeout)...")
         with yt_dlp.YoutubeDL(ydl_opts) as ydl:
             ydl.download([url])
         logger.info("Download completed!")
@@ -130,7 +133,6 @@ class YouTubeService(VideoDownloader):
         # Store source info for comparison
         source_info = {
             'requested_format': format,
-            'best_available': available_formats[0] if available_formats else None,
             'audio_only': audio_only
         }
 

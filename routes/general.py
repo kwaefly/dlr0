@@ -11,10 +11,52 @@ from services.instagram_service import InstagramService
 router = APIRouter(tags=["General"])
 templates = Jinja2Templates(directory="templates")
 
+# Service instances
 youtube_service = YouTubeService()
 twitter_service = TwitterService()
 tiktok_service = TikTokService()
 instagram_service = InstagramService()
+
+# Platform detection configuration
+PLATFORM_CONFIG = {
+    'youtube': {
+        'patterns': ['youtube.com', 'youtu.be'],
+        'service': youtube_service,
+        'name': 'YouTube',
+        'has_formats': True,
+    },
+    'twitter': {
+        'patterns': ['twitter.com', 'x.com'],
+        'service': twitter_service,
+        'name': 'Twitter/X',
+        'has_formats': False,
+    },
+    'tiktok': {
+        'patterns': ['tiktok.com'],
+        'service': tiktok_service,
+        'name': 'TikTok',
+        'has_formats': True,
+    },
+    'instagram': {
+        'patterns': ['instagram.com'],
+        'service': instagram_service,
+        'name': 'Instagram',
+        'has_formats': True,
+    },
+}
+
+def detect_platform(url: str):
+    """Detect platform from URL and return config"""
+    url_lower = url.lower()
+    for platform_key, config in PLATFORM_CONFIG.items():
+        if any(pattern in url_lower for pattern in config['patterns']):
+            return config
+    # Default to YouTube service for unknown platforms
+    return {
+        'service': youtube_service,
+        'name': 'Video',
+        'has_formats': True,
+    }
 
 @router.get("/", response_class=HTMLResponse)
 async def home(request: Request):
@@ -29,17 +71,16 @@ async def get_video_info(url: str) -> VideoInfoWithFormats:
     - **url**: Video URL (YouTube, Twitter/X, TikTok, Instagram, etc.)
     """
     try:
-        url_lower = url.lower()
+        platform_config = detect_platform(url)
+        service = platform_config['service']
 
-        # Detect platform and use appropriate service
-        if 'youtube.com' in url_lower or 'youtu.be' in url_lower:
-            info = youtube_service.get_video_info(url)
-            formats = youtube_service.get_video_formats(url)
-            platform = "YouTube"
-        elif 'twitter.com' in url_lower or 'x.com' in url_lower:
-            info = twitter_service.get_video_info(url)
-            video_urls, _ = twitter_service.get_video_urls(url)
-            # Twitter doesn't have multiple formats via yt-dlp, create a single format entry
+        # Get video info
+        info = service.get_video_info(url)
+
+        # Get formats (Twitter gets a default format)
+        if platform_config.get('has_formats', True):
+            formats = service.get_video_formats(url)
+        else:
             formats = [{
                 'format_id': 'best',
                 'resolution': 'best',
@@ -47,20 +88,6 @@ async def get_video_info(url: str) -> VideoInfoWithFormats:
                 'ext': 'mp4',
                 'filesize': None
             }]
-            platform = "Twitter/X"
-        elif 'tiktok.com' in url_lower:
-            info = tiktok_service.get_video_info(url)
-            formats = tiktok_service.get_video_formats(url)
-            platform = "TikTok"
-        elif 'instagram.com' in url_lower:
-            info = instagram_service.get_video_info(url)
-            formats = instagram_service.get_video_formats(url)
-            platform = "Instagram"
-        else:
-            # Try generic yt-dlp for other platforms
-            info = youtube_service.get_video_info(url)
-            formats = youtube_service.get_video_formats(url)
-            platform = "Video"
 
         # Convert formats to FormatInfo models with filesize in MB
         format_infos = [
@@ -74,7 +101,7 @@ async def get_video_info(url: str) -> VideoInfoWithFormats:
             duration=info.get('duration'),
             thumbnail=info.get('thumbnail'),
             uploader=info.get('uploader'),
-            platform=platform,
+            platform=platform_config['name'],
             formats=format_infos
         )
 
@@ -90,33 +117,26 @@ async def download_video(request: VideoRequest):
     - **format_id**: Optional format ID to download specific quality
     """
     try:
-        url = request.url.lower()
+        platform_config = detect_platform(request.url)
+        service = platform_config['service']
 
-        # Detect platform and use appropriate service
-        if 'youtube.com' in url or 'youtu.be' in url:
+        # Download video - handle different service signatures
+        if service == youtube_service:
+            # YouTube has different parameter name and returns 4 values
             if request.format_id:
-                files, title = youtube_service.download_video(request.url, format=request.format_id)
+                result = service.download_video(request.url, format=request.format_id)
             else:
-                files, title = youtube_service.download_video(request.url)
-            platform = "YouTube"
-        elif 'twitter.com' in url or 'x.com' in url:
-            files, title = twitter_service.download_video(request.url)
-            platform = "Twitter/X"
-        elif 'tiktok.com' in url:
-            files, title = tiktok_service.download_video(request.url, format_id=request.format_id)
-            platform = "TikTok"
-        elif 'instagram.com' in url:
-            files, title = instagram_service.download_video(request.url, format_id=request.format_id)
-            platform = "Instagram"
+                result = service.download_video(request.url)
+            files, title = result[0], result[1]
         else:
-            # Try generic yt-dlp download for other platforms
-            files, title = youtube_service.download_video(request.url)
-            platform = "Video"
+            # Other services return 3 values (files, title, quality_metrics)
+            result = service.download_video(request.url, format_id=request.format_id)
+            files, title = result[0], result[1]
 
         return VideoResponse(
-            message=f"Downloaded from {platform}: {title}",
+            message=f"Downloaded from {platform_config['name']}: {title}",
             files=files,
-            download_path=str(youtube_service.photos_dir)
+            download_path=str(service.photos_dir)
         )
 
     except ValueError as e:

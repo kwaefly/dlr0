@@ -90,17 +90,30 @@ class VideoDownloader:
 
     def download_with_ffmpeg(self, video_url: str, output_path: str) -> None:
         """Download video using ffmpeg with stream copy"""
+        import time
+
         logger.info(f"Starting ffmpeg download to: {output_path}")
         cmd = [
-            "ffmpeg",
+            "/Users/rmgserver/bin/ffmpeg",
             "-i", video_url,
             "-c", "copy",
             "-y",  # Overwrite output file if exists
             output_path
         ]
         logger.debug(f"ffmpeg command: {' '.join(cmd)}")
+
+        # Time the download
+        start_time = time.time()
         subprocess.run(cmd, check=True, capture_output=True)
+        download_time = time.time() - start_time
+
+        # Get file size
+        from pathlib import Path
+        file_size_mb = Path(output_path).stat().st_size / (1024 * 1024)
+        download_speed_mbps = (file_size_mb * 8) / download_time if download_time > 0 else 0
+
         logger.info(f"ffmpeg download completed: {output_path}")
+        logger.info(f"Download time: {download_time:.2f}s, Size: {file_size_mb:.2f} MB, Speed: {download_speed_mbps:.2f} Mbps")
 
     def generate_filename(self, title: str, extension: str = "mp4", index: int = None) -> Path:
         """Generate a safe filename with timestamp"""
@@ -210,17 +223,22 @@ class VideoDownloader:
         # Get source quality if URL provided
         source_quality = None
         if url:
-            logger.info("Extracting SOURCE quality info...")
+            logger.info("Extracting SOURCE quality info from platform...")
             source_quality = self.get_source_quality_from_url(url, format_selector)
 
             if source_quality:
-                logger.info(f"SOURCE (what we requested from platform):")
+                logger.info(f"SOURCE QUALITY (what platform provided):")
                 logger.info(f"  Resolution: {source_quality.get('resolution')}")
+                logger.info(f"  Dimensions: {source_quality.get('width')}x{source_quality.get('height')}")
                 logger.info(f"  FPS: {source_quality.get('fps')}")
                 logger.info(f"  Video Codec: {source_quality.get('vcodec')}")
                 logger.info(f"  Video Bitrate: {source_quality.get('vbr_mbps'):.2f} Mbps" if source_quality.get('vbr_mbps') else "  Video Bitrate: Unknown")
                 logger.info(f"  Audio Codec: {source_quality.get('acodec')}")
                 logger.info(f"  Audio Bitrate: {source_quality.get('abr_kbps'):.0f} kbps" if source_quality.get('abr_kbps') else "  Audio Bitrate: Unknown")
+                if source_quality.get('filesize_mb'):
+                    logger.info(f"  Expected Size: {source_quality.get('filesize_mb'):.2f} MB")
+            else:
+                logger.warning("Could not extract source quality info from platform")
 
         # Get output quality using ffprobe
         logger.info("")
@@ -228,18 +246,26 @@ class VideoDownloader:
         output_quality = self.quality_detector.get_video_quality_metrics(file_path)
 
         if output_quality:
-            logger.info(f"OUTPUT (downloaded file on disk):")
-            logger.info(f"  File: {output_quality['file_name']}")
-            logger.info(f"  Size: {output_quality['file_size_mb']} MB ({output_quality['file_size_bytes']:,} bytes)")
-            logger.info(f"  Duration: {output_quality.get('duration_seconds')}s")
+            logger.info(f"OUTPUT FILE (downloaded to disk):")
+            logger.info(f"  File Name: {output_quality['file_name']}")
+            logger.info(f"  File Path: {file_path}")
+            logger.info(f"  File Size: {output_quality['file_size_mb']:.2f} MB ({output_quality['file_size_bytes']:,} bytes)")
+            logger.info(f"  Duration: {output_quality.get('duration_seconds'):.2f}s" if output_quality.get('duration_seconds') else "  Duration: Unknown")
             logger.info(f"  Resolution: {output_quality['resolution']}")
-            logger.info(f"  FPS: {output_quality.get('fps')}")
+            logger.info(f"  Dimensions: {output_quality.get('width')}x{output_quality.get('height')}")
+            logger.info(f"  FPS: {output_quality.get('fps'):.2f}" if output_quality.get('fps') else "  FPS: Unknown")
             logger.info(f"  Video Codec: {output_quality.get('video_codec')} ({output_quality.get('video_codec_long')})")
             logger.info(f"  Pixel Format: {output_quality.get('pixel_format')}")
-            logger.info(f"  Video Bitrate: {output_quality.get('bitrate_mbps'):.2f} Mbps" if output_quality.get('bitrate_mbps') else "  Video Bitrate: Unknown")
+            logger.info(f"  Video Bitrate: {output_quality.get('bitrate_mbps'):.2f} Mbps ({output_quality.get('bitrate_kbps'):.0f} kbps)" if output_quality.get('bitrate_mbps') else "  Video Bitrate: Unknown")
             logger.info(f"  Audio Codec: {output_quality.get('audio_codec')}")
             logger.info(f"  Audio Bitrate: {output_quality.get('audio_bitrate_kbps'):.0f} kbps" if output_quality.get('audio_bitrate_kbps') else "  Audio Bitrate: Unknown")
-            logger.info(f"  Container: {output_quality.get('container_format')}")
+            logger.info(f"  Container Format: {output_quality.get('container_format')}")
+
+            # Calculate bits per pixel if we have the info
+            if output_quality.get('bitrate_kbps') and output_quality.get('width') and output_quality.get('height') and output_quality.get('fps'):
+                pixels_per_second = output_quality['width'] * output_quality['height'] * output_quality['fps']
+                bits_per_pixel = (output_quality['bitrate_kbps'] * 1000) / pixels_per_second if pixels_per_second > 0 else 0
+                logger.info(f"  Bits per Pixel: {bits_per_pixel:.4f}")
         else:
             logger.warning(f"Could not analyze output quality for {file_path.name}")
 

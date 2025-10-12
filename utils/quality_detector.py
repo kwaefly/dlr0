@@ -145,8 +145,19 @@ class QualityDetector:
                 'ratio': round(bitrate_ratio, 3)
             }
 
-        # Compare codecs
-        if source_metrics.get('video_codec') != output_metrics.get('video_codec'):
+        # Compare codecs (normalize codec names to avoid false positives)
+        source_codec = source_metrics.get('video_codec', '').lower()
+        output_codec = output_metrics.get('video_codec', '').lower()
+
+        # Normalize AV1 codec names (av01.x.x.x and av1 are the same)
+        if source_codec.startswith('av01'):
+            source_codec = 'av1'
+        if output_codec.startswith('av01'):
+            output_codec = 'av1'
+
+        # Only flag as degradation if codecs are actually different
+        if source_codec != output_codec and source_codec and output_codec:
+            comparison['has_degradation'] = True
             comparison['warnings'].append(
                 f"Codec changed: {source_metrics['video_codec']} → {output_metrics['video_codec']}"
             )
@@ -164,9 +175,13 @@ class QualityDetector:
                 'ratio': round(size_ratio, 3)
             }
 
-        # Compare FPS
+        # Compare FPS (allow for minor differences due to NTSC vs true fps)
         if source_metrics.get('fps') and output_metrics.get('fps'):
-            if output_metrics['fps'] < source_metrics['fps']:
+            fps_diff = abs(source_metrics['fps'] - output_metrics['fps'])
+            fps_ratio = output_metrics['fps'] / source_metrics['fps'] if source_metrics['fps'] > 0 else 1
+
+            # Only flag if FPS drops by more than 5% (ignoring 24 vs 23.976 differences)
+            if fps_ratio < 0.95:
                 comparison['has_degradation'] = True
                 comparison['warnings'].append(
                     f"Frame rate reduced: {source_metrics['fps']} → {output_metrics['fps']} fps"
