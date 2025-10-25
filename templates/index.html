@@ -5,41 +5,105 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Video Downloader</title>
     <link rel="stylesheet" href="/static/style.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
 </head>
 <body>
     <div class="container">
         <h1>📹 Video Downloader</h1>
         <p class="subtitle">Paste a video URL from YouTube, Twitter/X, TikTok, Instagram</p>
 
-        <div class="input-group">
-            <input
-                type="text"
-                id="urlInput"
-                placeholder="Paste video URL here..."
-                autocomplete="off"
-            />
-            <button id="getInfoBtn" onclick="getVideoInfo()">Get Info</button>
+        <!-- Tab Navigation -->
+        <div class="tabs">
+            <button class="tab-button active" onclick="switchTab('download', event)">Download</button>
+            <button class="tab-button" onclick="switchTab('heatmap', event)">Heatmap Analysis</button>
         </div>
 
-        <div id="status"></div>
+        <!-- Download Tab Content -->
+        <div id="downloadTab" class="tab-content active">
+            <div class="input-group">
+                <input
+                    type="text"
+                    id="urlInput"
+                    placeholder="Paste video URL here..."
+                    autocomplete="off"
+                />
+                <button id="getInfoBtn" onclick="getVideoInfo()">Get Info</button>
+            </div>
 
-        <div id="videoInfo" class="video-info" style="display: none;">
-            <div class="info-header">
-                <img id="thumbnail" src="" alt="Video thumbnail">
-                <div class="info-details">
-                    <h3 id="videoTitle"></h3>
-                    <p id="videoMeta"></p>
+            <div id="status"></div>
+
+            <div id="videoInfo" class="video-info" style="display: none;">
+                <div class="info-header">
+                    <img id="thumbnail" src="" alt="Video thumbnail">
+                    <div class="info-details">
+                        <h3 id="videoTitle"></h3>
+                        <p id="videoMeta"></p>
+                    </div>
+                </div>
+
+                <div class="formats-section">
+                    <h4>Select Quality:</h4>
+                    <div id="formatsList"></div>
+                </div>
+
+                <button id="downloadBtn" onclick="downloadSelectedFormat()" class="download-button">
+                    Download Selected Format
+                </button>
+            </div>
+        </div>
+
+        <!-- Heatmap Tab Content -->
+        <div id="heatmapTab" class="tab-content" style="display: none;">
+            <div class="input-group">
+                <input
+                    type="text"
+                    id="heatmapUrlInput"
+                    placeholder="Paste YouTube URL here..."
+                    autocomplete="off"
+                />
+                <button id="analyzeBtn" onclick="analyzeHeatmap()">Analyze Heatmap</button>
+            </div>
+
+            <div id="heatmapStatus"></div>
+
+            <div id="heatmapResults" style="display: none;">
+                <div class="heatmap-video-info">
+                    <h3 id="heatmapVideoTitle"></h3>
+                    <p id="heatmapVideoMeta"></p>
+                </div>
+
+                <div class="baseline-info">
+                    <h4>📊 Baseline Statistics</h4>
+                    <div class="baseline-stats">
+                        <div class="stat">
+                            <span class="stat-label">Mean:</span>
+                            <span class="stat-value" id="baselineMean">-</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Median:</span>
+                            <span class="stat-value" id="baselineMedian">-</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Std Dev:</span>
+                            <span class="stat-value" id="baselineStdDev">-</span>
+                        </div>
+                        <div class="stat">
+                            <span class="stat-label">Peak Threshold (2x):</span>
+                            <span class="stat-value" id="peakThreshold">-</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="chart-container">
+                    <h4>📈 Replay Intensity Over Time</h4>
+                    <canvas id="heatmapChart"></canvas>
+                </div>
+
+                <div class="peaks-section">
+                    <h4>🎯 Detected Peak Moments (<span id="peakCount">0</span> clips)</h4>
+                    <div id="peaksList"></div>
                 </div>
             </div>
-
-            <div class="formats-section">
-                <h4>Select Quality:</h4>
-                <div id="formatsList"></div>
-            </div>
-
-            <button id="downloadBtn" onclick="downloadSelectedFormat()" class="download-button">
-                Download Selected Format
-            </button>
         </div>
     </div>
 

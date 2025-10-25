@@ -4,7 +4,7 @@ A modular FastAPI microservice for downloading videos to your Mac Photos folder,
 
 ## Features
 
-- 🎥 **Multi-platform support**: YouTube, Twitter/X, and more
+- 🎥 **Multi-platform support**: YouTube, Twitter/X, TikTok, Instagram, and more
 - 📱 **Mobile-friendly**: Clean web interface optimized for phones
 - 🎯 **Platform-specific endpoints**: Dedicated endpoints for YouTube and Twitter
 - 🏗️ **Modular architecture**: Easy to extend with new platforms
@@ -14,35 +14,37 @@ A modular FastAPI microservice for downloading videos to your Mac Photos folder,
 - 📈 **Quality tracking**: Comprehensive logging of video quality metrics
 - ⚠️ **Degradation detection**: Automatic detection of quality loss during processing
 - 📝 **Detailed logging**: File sizes, codecs, bitrates, resolutions tracked and logged
+- 🔥 **YouTube Heatmap Analysis**: Identify most-replayed moments with clip timecodes and captions
 
 ## Architecture
 
 ```
 dlr0/
-├── video_api.py              # Main FastAPI app
+├── video_api.py                    # Main FastAPI app
 ├── models/
-│   └── schemas.py            # Pydantic models (includes quality metrics)
+│   └── schemas.py                  # Pydantic models (includes quality metrics)
 ├── services/
-│   ├── video_downloader.py   # Base downloader service with logging
-│   ├── youtube_service.py    # YouTube-specific logic
-│   ├── twitter_service.py    # Twitter-specific logic
-│   ├── tiktok_service.py     # TikTok-specific logic
-│   └── instagram_service.py  # Instagram-specific logic
+│   ├── video_downloader.py         # Base downloader service with logging
+│   ├── youtube_service.py          # YouTube-specific logic
+│   ├── youtube_heatmap_service.py  # YouTube heatmap analysis
+│   ├── twitter_service.py          # Twitter-specific logic
+│   ├── tiktok_service.py           # TikTok-specific logic
+│   └── instagram_service.py        # Instagram-specific logic
 ├── routes/
-│   ├── general.py            # General endpoints + web UI
-│   ├── youtube.py            # YouTube endpoints
-│   ├── twitter.py            # Twitter endpoints
-│   ├── tiktok.py             # TikTok endpoints
-│   └── instagram.py          # Instagram endpoints
+│   ├── general.py                  # General endpoints + web UI
+│   ├── youtube.py                  # YouTube endpoints (includes heatmap)
+│   ├── twitter.py                  # Twitter endpoints
+│   ├── tiktok.py                   # TikTok endpoints
+│   └── instagram.py                # Instagram endpoints
 ├── config/
-│   └── logging_config.py     # Logging configuration
+│   └── logging_config.py           # Logging configuration
 ├── utils/
-│   └── quality_detector.py   # Video quality analysis using ffprobe
+│   └── quality_detector.py         # Video quality analysis using ffprobe
 ├── templates/
-│   └── index.html            # Web interface
+│   └── index.html                  # Web interface (with tabs)
 └── static/
-    ├── style.css             # Styles
-    └── app.js                # Frontend JavaScript
+    ├── style.css                   # Styles
+    └── app.js                      # Frontend JavaScript
 ```
 
 ## Setup
@@ -116,6 +118,9 @@ Visit `http://localhost:8002/docs` for interactive API documentation.
 
 - `GET /youtube/info?url=<youtube_url>` - Get video metadata
 - `GET /youtube/formats?url=<youtube_url>` - Get available formats/qualities
+- `GET /youtube/heatmap?url=<youtube_url>` - Analyze YouTube heatmap for peak moments
+  - Returns baseline statistics, all markers, and detected peaks with timecodes & captions
+  - Perfect for identifying clip-worthy moments
 
 ### Twitter/X Endpoints
 
@@ -127,10 +132,27 @@ Visit `http://localhost:8002/docs` for interactive API documentation.
 ## Usage Examples
 
 ### Web Interface
+
+**Download Tab:**
 1. Open the web interface in your browser
 2. Paste a video URL
-3. Click "Download"
-4. Video saves to `~/Pictures/Downloaded Videos/`
+3. Click "Get Info" to preview quality options
+4. Select your desired quality
+5. Click "Download Selected Format"
+6. Video saves to `~/Pictures/Downloaded Videos/`
+
+**Heatmap Analysis Tab:**
+1. Switch to the "Heatmap Analysis" tab
+2. Paste a YouTube URL
+3. Click "Analyze Heatmap"
+4. View the interactive chart showing replay intensity over time
+5. See detected peak moments with:
+   - IN/OUT timecodes (HH:MM:SS format)
+   - Duration and intensity metrics
+   - Associated captions
+6. Click "Copy Timecodes" to copy clip markers for editing
+
+For detailed heatmap documentation, see [HEATMAP.md](HEATMAP.md).
 
 ### cURL Examples
 
@@ -165,6 +187,11 @@ curl "http://localhost:8002/youtube/info?url=https://youtube.com/watch?v=..."
 curl -X POST http://localhost:8002/twitter/download \
   -H "Content-Type: application/json" \
   -d '{"url": "https://x.com/user/status/..."}'
+```
+
+**Analyze YouTube heatmap:**
+```bash
+curl "http://localhost:8002/youtube/heatmap?url=https://youtube.com/watch?v=..."
 ```
 
 ## Quality Tracking & Logging

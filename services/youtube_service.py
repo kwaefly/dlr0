@@ -212,3 +212,130 @@ class YouTubeService(VideoDownloader):
             '360p': 'bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/best[height<=360]',
         }
         return format_map.get(format, format_map['best'])
+
+    def download_clip(self, url: str, start_time: float, end_time: float,
+                     padding: float = 5.0, format: str = 'best') -> Tuple[str, str, Optional[Dict]]:
+        """
+        Download a specific clip from a YouTube video using ffmpeg
+
+        Args:
+            url: YouTube video URL
+            start_time: Start time in seconds
+            end_time: End time in seconds
+            padding: Seconds to add before/after (default 5s)
+            format: Video quality
+
+        Returns:
+            Tuple of (filename, title, quality_metrics)
+        """
+        import subprocess
+        from pathlib import Path
+        import tempfile
+
+        logger.info(f"{'='*80}")
+        logger.info(f"Starting YouTube clip download: {url}")
+        logger.info(f"Clip range: {start_time:.2f}s → {end_time:.2f}s (padding: {padding}s)")
+
+        # Apply padding
+        clip_start = max(0, start_time - padding)
+        clip_end = end_time + padding
+        clip_duration = clip_end - clip_start
+
+        logger.info(f"With padding: {clip_start:.2f}s → {clip_end:.2f}s (duration: {clip_duration:.2f}s)")
+
+        # Get video info
+        info = self.get_video_info(url)
+        title = info['title']
+
+        # Sanitize title for filename
+        safe_title = "".join(c for c in title if c.isalnum() or c in (' ', '-', '_')).strip()
+        safe_title = safe_title[:50]  # Limit length
+
+        # Format timecodes for filename
+        def format_timecode(seconds):
+            h = int(seconds // 3600)
+            m = int((seconds % 3600) // 60)
+            s = int(seconds % 60)
+            return f"{h:02d}-{m:02d}-{s:02d}"
+
+        start_tc = format_timecode(clip_start)
+        end_tc = format_timecode(clip_end)
+
+        # Generate output filename
+        output_filename = f"{safe_title}_clip_{start_tc}_{end_tc}.mp4"
+        output_path = self.photos_dir / output_filename
+
+        logger.info(f"Output: {output_path}")
+
+        # Download full video then clip it (simplest approach)
+        format_selector = self._get_format_selector(format)
+
+        try:
+            # Step 1: Download full video directly to final location
+            full_video_path = self.photos_dir / f"temp_full_{output_filename}"
+
+            logger.info(f"Step 1: Downloading full video...")
+            ydl_opts = {
+                'format': format_selector,
+                'quiet': True,
+                'outtmpl': str(full_video_path),
+                'postprocessor_args': {
+                    'ffmpeg': ['-c', 'copy']
+                },
+                'merge_output_format': 'mp4',
+                'http_headers': {
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+                    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+                    'Accept-Language': 'en-us,en;q=0.5',
+                    'Sec-Fetch-Mode': 'navigate',
+                }
+            }
+
+            with yt_dlp.YoutubeDL(ydl_opts) as ydl:
+                ydl.download([url])
+
+            logger.info(f"Step 2: Extracting clip with ffmpeg...")
+
+            # Step 2: Extract the clip
+            ffmpeg_cmd = [
+                'ffmpeg',
+                '-ss', str(clip_start),
+                '-i', str(full_video_path),
+                '-t', str(clip_duration),
+                '-c', 'copy',
+                '-avoid_negative_ts', 'make_zero',
+                '-y',
+                str(output_path)
+            ]
+
+            result = subprocess.run(
+                ffmpeg_cmd,
+                capture_output=True,
+                text=True
+            )
+
+            if result.returncode != 0:
+                logger.error(f"ffmpeg stderr: {result.stderr}")
+                raise Exception(f"ffmpeg failed with code {result.returncode}")
+
+            # Clean up full video
+            if full_video_path.exists():
+                full_video_path.unlink()
+                logger.info("Cleaned up full video file")
+
+            logger.info("Clip extraction completed!")
+
+            # Analyze quality
+            quality_metrics = self.analyze_and_compare_quality(
+                file_path=output_path,
+                url=url,
+                format_selector=format_selector
+            )
+
+            logger.info(f"{'='*80}")
+
+            return output_filename, title, quality_metrics
+
+        except Exception as e:
+            logger.error(f"Clip download failed: {e}", exc_info=True)
+            raise
